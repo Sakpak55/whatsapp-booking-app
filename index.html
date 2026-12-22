@@ -3,72 +3,78 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WhatsApp Booking</title>
-  <style>
-    body {
-      font-family: Arial, sans-serif;
-      background: #f2f5f3;
-      padding: 25px;
-    }
-    .container {
-      max-width: 420px;
-      margin: auto;
-      background: white;
-      padding: 25px;
-      border-radius: 12px;
-    }
-    input, button {
-      width: 100%;
-      padding: 12px;
-      margin: 10px 0;
-      box-sizing: border-box;
-    }
-    button {
-      background: #25D366;
-      color: white;
-      border: none;
-      border-radius: 6px;
-      font-size: 16px;
-      cursor: pointer;
-    }
-  </style>
+  <script type="module">
+    import { createClient } from
+      'https://esm.sh/@supabase/supabase-js@2';
+
+    const SUPABASE_URL = 'YOUR_SUPABASE_PROJECT_URL';
+    const SUPABASE_KEY = 'YOUR_SUPABASE_PUBLISHABLE_KEY';
+
+    const supabase = createClient(
+      SUPABASE_URL,
+      SUPABASE_KEY
+    );
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('bookingForm')
+        .addEventListener('submit', async (e) => {
+          e.preventDefault();
+
+          const booking = {
+            customer_name: document.getElementById('name').value,
+            phone_number: document.getElementById('phone').value,
+            booking_date: document.getElementById('date').value,
+            booking_time: document.getElementById('time').value,
+            service: document.getElementById('service').value
+          };
+
+          const button = document.getElementById('submit');
+          button.disabled = true;
+
+          const { error } = await supabase
+            .from('bookings')
+            .insert([booking]);
+
+          button.disabled = false;
+
+          if (error) {
+            alert('Booking failed: ' + error.message);
+            return;
+          }
+
+          const message = `New Booking
+Name: ${booking.customer_name}
+Phone: ${booking.phone_number}
+Date: ${booking.booking_date}
+Time: ${booking.booking_time}
+Service: ${booking.service}`;
+
+          const whatsappNumber = '923XXXXXXXXX';
+
+          window.open(
+            'https://wa.me/' + whatsappNumber +
+            '?text=' + encodeURIComponent(message),
+            '_blank'
+          );
+
+          alert('Booking saved successfully!');
+          e.target.reset();
+        });
+    });
+  </script>
 </head>
 <body>
-  <div class="container">
-    <h2>Book an Appointment</h2>
-    <form id="bookingForm">
-      <input id="name" placeholder="Your Name" required>
-      <input id="phone" placeholder="Phone Number" required>
-      <input id="date" type="date" required>
-      <input id="time" type="time" required>
-      <input id="service" placeholder="Service Required" required>
-      <button type="submit">Book on WhatsApp</button>
-    </form>
-  </div>
+  <h2>Book an Appointment</h2>
 
-  <script>
-    document.getElementById("bookingForm")
-      .addEventListener("submit", function(e) {
-        e.preventDefault();
-
-        const name = document.getElementById("name").value;
-        const phone = document.getElementById("phone").value;
-        const date = document.getElementById("date").value;
-        const time = document.getElementById("time").value;
-        const service = document.getElementById("service").value;
-
-        const message =
-          `New Booking\nName: ${name}\nPhone: ${phone}\nDate: ${date}\nTime: ${time}\nService: ${service}`;
-
-        const whatsappNumber = "923XXXXXXXXX";
-
-        window.open(
-          "https://wa.me/" + whatsappNumber +
-          "?text=" + encodeURIComponent(message),
-          "_blank"
-        );
-      });
-  </script>
+  <form id="bookingForm">
+    <input id="name" placeholder="Your Name" required>
+    <input id="phone" placeholder="Phone Number" required>
+    <input id="date" type="date" required>
+    <input id="time" type="time" required>
+    <input id="service" placeholder="Service Required" required>
+    <button id="submit" type="submit">Book Now</button>
+  </form>
 </body>
 </html>
