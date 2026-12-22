@@ -1,1 +1,327 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Salon Admin Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f4f6fa;color:#202638}
+header{background:#202638;color:white;padding:22px 25px;display:flex;justify-content:space-between;align-items:center}
+header h2{margin:0}
+main{max-width:1150px;margin:30px auto;padding:0 18px}
+.panel,.stat{background:white;padding:22px;border-radius:12px;margin-bottom:20px;box-shadow:0 2px 12px #0000000b}
+input{padding:12px;width:100%;margin:8px 0;border:1px solid #ddd;border-radius:7px}
+button{padding:11px 17px;border:0;border-radius:7px;background:#344c75;color:white;cursor:pointer;margin:4px}
+button.cancel{background:#b94343}
+button:disabled{opacity:.5;cursor:not-allowed}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.stat h3{font-size:14px;color:#777}
+.stat strong{font-size:27px}
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:18px}
+.tabs button{background:#dfe5ef;color:#26334a}
+.tabs button.active{background:#344c75;color:white}
+table{width:100%;border-collapse:collapse;min-width:650px}
+th,td{text-align:left;padding:13px;border-bottom:1px solid #eee;font-size:14px}
+.table-wrap{overflow-x:auto}
+.hidden{display:none}
+#message{color:#b94343;margin:10px 0}
+small{color:#777}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}header{padding:17px}main{margin:18px auto}}
+</style>
+</head>
+<body>
+
+<header>
+<h2>Salon Admin</h2>
+<button id="logout" class="hidden">Logout</button>
+</header>
+
+<main>
+<section id="login" class="panel">
+<h2>Admin Login</h2>
+<p>Sign in with your authorised admin email.</p>
+<input id="email" type="email" placeholder="Admin email">
+<input id="password" type="password" placeholder="Password">
+<button id="loginBtn">Login</button>
+<p id="message"></p>
+</section>
+
+<section id="dashboard" class="hidden">
+
+<div class="stats">
+<div class="stat"><h3>Total Bookings</h3><strong id="total">0</strong></div>
+<div class="stat"><h3>Pending</h3><strong id="pending">0</strong></div>
+<div class="stat"><h3>Confirmed</h3><strong id="confirmed">0</strong></div>
+<div class="stat"><h3>Cancelled</h3><strong id="cancelled">0</strong></div>
+</div>
+
+<div class="panel">
+<div class="tabs">
+<button class="active" data-tab="bookings">All Bookings</button>
+<button data-tab="customers">Customers</button>
+<button data-tab="reports">Reports</button>
+</div>
+
+<div id="bookings">
+<h2>All Bookings</h2>
+<button id="refresh">Refresh Bookings</button>
+<div class="table-wrap">
+<table>
+<thead><tr>
+<th>Customer</th><th>Phone</th><th>Service</th>
+<th>Date</th><th>Time</th><th>Status</th><th>Actions</th>
+</tr></thead>
+<tbody id="bookingRows"></tbody>
+</table>
+</div>
+</div>
+
+<div id="customers" class="hidden">
+<h2>Customers</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Name</th><th>Phone</th><th>Total Bookings</th></tr></thead>
+<tbody id="customerRows"></tbody>
+</table>
+</div>
+</div>
+
+<div id="reports" class="hidden">
+<h2>Reports</h2>
+<div class="stats">
+<div class="stat"><h3>Today's Bookings</h3><strong id="today">0</strong></div>
+<div class="stat"><h3>This Month</h3><strong id="month">0</strong></div>
+</div>
+<p><small>Reports are calculated using booking dates.</small></p>
+</div>
+</div>
+<p id="dashboardMessage"></p>
+</section>
+</main>
+
+<script>
+const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
+const SUPABASE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let bookings = [];
+
+const $ = id => document.getElementById(id);
+
+function showMessage(text) {
+  $("message").textContent = text;
+}
+
+function showDashboard() {
+  $("login").classList.add("hidden");
+  $("dashboard").classList.remove("hidden");
+  $("logout").classList.remove("hidden");
+}
+
+function showLogin() {
+  $("dashboard").classList.add("hidden");
+  $("login").classList.remove("hidden");
+  $("logout").classList.add("hidden");
+}
+
+async function verifyAdmin() {
+  const {data: {session}, error} = await db.auth.getSession();
+
+  if (error || !session) {
+    showLogin();
+    return false;
+  }
+
+  const {data, error: adminError} = await db.rpc("is_admin");
+
+  if (adminError || data !== true) {
+    await db.auth.signOut();
+    showLogin();
+    showMessage("This account is not authorised as an admin.");
+    return false;
+  }
+
+  showDashboard();
+  return true;
+}
+
+$("loginBtn").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  const password = $("password").value;
+
+  if (!email || !password) {
+    showMessage("Enter your email and password.");
+    return;
+  }
+
+  $("loginBtn").disabled = true;
+  showMessage("Signing in...");
+
+  const {error} = await db.auth.signInWithPassword({email,password});
+
+  if (error) {
+    showMessage(error.message);
+    $("loginBtn").disabled = false;
+    return;
+  }
+
+  if (await verifyAdmin()) {
+    await loadBookings();
+  }
+
+  $("loginBtn").disabled = false;
+});
+
+$("logout").addEventListener("click", async () => {
+  await db.auth.signOut();
+  showLogin();
+});
+
+async function loadBookings() {
+  $("dashboardMessage").textContent = "Loading bookings...";
+
+  const {data,error} = await db
+    .from("bookings")
+    .select("id,customer_name,phone,service,booking_date,booking_time,status")
+    .order("booking_date",{ascending:false});
+
+  if (error) {
+    $("dashboardMessage").textContent = "Could not load bookings: " + error.message;
+    return;
+  }
+
+  bookings = data || [];
+  renderDashboard();
+  $("dashboardMessage").textContent = "";
+}
+
+function renderDashboard() {
+  const count = status => bookings.filter(b =>
+    (b.status || "pending").toLowerCase() === status
+  ).length;
+
+  $("total").textContent = bookings.length;
+  $("pending").textContent = count("pending");
+  $("confirmed").textContent = count("confirmed");
+  $("cancelled").textContent = count("cancelled");
+
+  $("bookingRows").innerHTML = bookings.map(b => `
+    <tr>
+      <td>${escapeHTML(b.customer_name)}</td>
+      <td>${escapeHTML(b.phone)}</td>
+      <td>${escapeHTML(b.service)}</td>
+      <td>${escapeHTML(b.booking_date)}</td>
+      <td>${escapeHTML(b.booking_time)}</td>
+      <td>${escapeHTML(b.status || "pending")}</td>
+      <td>
+        <button data-id="${escapeHTML(b.id)}" data-status="confirmed">Confirm</button>
+        <button class="cancel" data-id="${escapeHTML(b.id)}" data-status="cancelled">Cancel</button>
+      </td>
+    </tr>
+  `).join("");
+
+  const customers = {};
+
+  bookings.forEach(b => {
+    const key = b.phone;
+    if (!customers[key]) {
+      customers[key] = {
+        name:b.customer_name,
+        phone:b.phone,
+        total:0
+      };
+    }
+    customers[key].total++;
+  });
+
+  $("customerRows").innerHTML = Object.values(customers).map(c => `
+    <tr>
+      <td>${escapeHTML(c.name)}</td>
+      <td>${escapeHTML(c.phone)}</td>
+      <td>${c.total}</td>
+    </tr>
+  `).join("");
+
+  const today = new Date();
+  const todayString = [
+    today.getFullYear(),
+    String(today.getMonth()+1).padStart(2,"0"),
+    String(today.getDate()).padStart(2,"0")
+  ].join("-");
+
+  const monthString = todayString.slice(0,7);
+
+  $("today").textContent = bookings.filter(b =>
+    b.booking_date === todayString
+  ).length;
+
+  $("month").textContent = bookings.filter(b =>
+    String(b.booking_date).startsWith(monthString)
+  ).length;
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
+  }[c]));
+}
+
+$("bookingRows").addEventListener("click", async e => {
+  const button = e.target.closest("button[data-status]");
+  if (!button) return;
+
+  const id = button.dataset.id;
+  const status = button.dataset.status;
+
+  if (!confirm("Change booking status to " + status + "?")) return;
+
+  button.disabled = true;
+
+  const {error} = await db
+    .from("bookings")
+    .update({status})
+    .eq("id",id);
+
+  if (error) {
+    $("dashboardMessage").textContent = error.message;
+    button.disabled = false;
+    return;
+  }
+
+  await loadBookings();
+});
+
+$("refresh").addEventListener("click",loadBookings);
+
+document.querySelectorAll("[data-tab]").forEach(button => {
+  button.addEventListener("click", () => {
+    document.querySelectorAll("[data-tab]").forEach(b =>
+      b.classList.remove("active")
+    );
+    button.classList.add("active");
+
+    ["bookings","customers","reports"].forEach(tab =>
+      $(tab).classList.toggle("hidden",tab !== button.dataset.tab)
+    );
+  });
+});
+
+db.auth.onAuthStateChange((event,session) => {
+  if (event === "SIGNED_OUT") showLogin();
+});
+
+(async function init() {
+  if (await verifyAdmin()) await loadBookings();
+})();
+</script>
+</body>
+</html>
+
