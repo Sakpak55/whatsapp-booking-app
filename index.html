@@ -1,0 +1,74 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WhatsApp Booking</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f2f5f3;
+      padding: 25px;
+    }
+    .container {
+      max-width: 420px;
+      margin: auto;
+      background: white;
+      padding: 25px;
+      border-radius: 12px;
+    }
+    input, button {
+      width: 100%;
+      padding: 12px;
+      margin: 10px 0;
+      box-sizing: border-box;
+    }
+    button {
+      background: #25D366;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>Book an Appointment</h2>
+    <form id="bookingForm">
+      <input id="name" placeholder="Your Name" required>
+      <input id="phone" placeholder="Phone Number" required>
+      <input id="date" type="date" required>
+      <input id="time" type="time" required>
+      <input id="service" placeholder="Service Required" required>
+      <button type="submit">Book on WhatsApp</button>
+    </form>
+  </div>
+
+  <script>
+    document.getElementById("bookingForm")
+      .addEventListener("submit", function(e) {
+        e.preventDefault();
+
+        const name = document.getElementById("name").value;
+        const phone = document.getElementById("phone").value;
+        const date = document.getElementById("date").value;
+        const time = document.getElementById("time").value;
+        const service = document.getElementById("service").value;
+
+        const message =
+          `New Booking\nName: ${name}\nPhone: ${phone}\nDate: ${date}\nTime: ${time}\nService: ${service}`;
+
+        const whatsappNumber = "923XXXXXXXXX";
+
+        window.open(
+          "https://wa.me/" + whatsappNumber +
+          "?text=" + encodeURIComponent(message),
+          "_blank"
+        );
+      });
+  </script>
+</body>
+</html>
